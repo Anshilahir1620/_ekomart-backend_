@@ -2,34 +2,54 @@
 import os
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker,declarative_base
+from sqlalchemy.engine import URL
+from sqlalchemy.orm import sessionmaker, declarative_base
 from dotenv import load_dotenv
-from urllib.parse import urlparse
 
 load_dotenv()
-DATABASEURL = os.getenv("DATABASE_URL")
 
-if not DATABASEURL:
-    raise RuntimeError("database url is missing")
+# TiDB Cloud connection
+DB_HOST = os.getenv("DB_HOST")
+DB_PORT = os.getenv("DB_PORT")
+DB_USERNAME = os.getenv("DB_USERNAME")
+DB_PASSWORD = os.getenv("DB_PASSWORD")
+DB_DATABASE = os.getenv("DB_DATABASE", "ekomart")
 
-parsed = urlparse(DATABASEURL)
+# Support local DATABASE_URL as fallback
+if all([DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, DB_DATABASE]):
 
-print("Database driver:", parsed.scheme)
-print("Database host:", parsed.hostname)
-print("Database port:", parsed.port)
-print("Database name:", parsed.path.lstrip("/"))
+    DATABASE_URL = URL.create(
+        drivername="mysql+pymysql",
+        username=DB_USERNAME,
+        password=DB_PASSWORD,
+        host=DB_HOST,
+        port=int(DB_PORT),
+        database=DB_DATABASE,
+        query={
+            "ssl_verify_cert": "true",
+            "ssl_verify_identity": "true",
+        },
+    )
+
+else:
+    DATABASE_URL = os.getenv("DATABASE_URL")
+
+if not DATABASE_URL:
+    raise RuntimeError("Database configuration is missing")
 
 engine = create_engine(
-    DATABASEURL,
+    DATABASE_URL,
     pool_pre_ping=True
 )
 
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
-    bind=engine,
+    bind=engine
 )
+
 Base = declarative_base()
+
 
 def get_db():
     db = SessionLocal()
@@ -37,4 +57,3 @@ def get_db():
         yield db
     finally:
         db.close()
-
